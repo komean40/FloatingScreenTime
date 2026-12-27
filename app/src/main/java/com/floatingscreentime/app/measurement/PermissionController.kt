@@ -1,7 +1,6 @@
 package com.floatingscreentime.app.measurement
 
 import android.app.KeyguardManager
-import android.app.NotificationManager
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
@@ -11,11 +10,6 @@ import java.time.ZoneId
 
 object PermissionController {
     fun overlayAllowed(context: Context) = Settings.canDrawOverlays(context)
-    fun notificationsAllowed(context: Context): Boolean {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        return manager.areNotificationsEnabled() &&
-            manager.getNotificationChannel("measurement")?.importance != NotificationManager.IMPORTANCE_NONE
-    }
     fun backgroundRestricted(context: Context) =
         context.getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
     // Screen/keyguard sampling requires no usage-access permission. Recording eligibility is true

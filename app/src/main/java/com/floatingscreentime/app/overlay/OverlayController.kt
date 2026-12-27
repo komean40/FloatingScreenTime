@@ -35,13 +35,12 @@ class OverlayController(private val context: Context, private val moved: (Boolea
     }
 
     private fun applyTouchMode(layout: WindowManager.LayoutParams) {
-        val passThrough = settings.movementLocked || seeThrough
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        if (passThrough) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         // While see-through, any touch still reaches the app below and is also reported here to restore the clock.
-        if (seeThrough) flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        if (seeThrough) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         layout.flags = flags
-        layout.alpha = if (passThrough && Build.VERSION.SDK_INT >= 31)
+        layout.alpha = if (seeThrough && Build.VERSION.SDK_INT >= 31)
             minOf(.8f, context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch)
             else 1f
     }
@@ -72,7 +71,8 @@ class OverlayController(private val context: Context, private val moved: (Boolea
                 if (event.actionMasked == MotionEvent.ACTION_UP && tapping) view.performClick()
                 handled
             }
-            setOnClickListener { setSeeThrough(true) }
+            // Unlocked touches only move the clock; locked taps make it see-through.
+            setOnClickListener { if (settings.movementLocked) setSeeThrough(true) }
         }.also { label = it }
         val created = params == null
         val layout = params ?: WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
@@ -108,22 +108,23 @@ class OverlayController(private val context: Context, private val moved: (Boolea
     private var downX = 0f; private var downY = 0f
     private var tapping = false
     private fun handleTouch(event: android.view.MotionEvent): Boolean {
-        if (settings.movementLocked) return false
         val layout = params ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                dragging = true; tapping = true; originX = layout.x; originY = layout.y; downX = event.rawX; downY = event.rawY
+                dragging = !settings.movementLocked; tapping = true; originX = layout.x; originY = layout.y; downX = event.rawX; downY = event.rawY
             }
             MotionEvent.ACTION_MOVE -> {
                 val view = label ?: return true
                 val slop = ViewConfiguration.get(context).scaledTouchSlop
                 if (kotlin.math.abs(event.rawX - downX) >= slop || kotlin.math.abs(event.rawY - downY) >= slop) tapping = false
+                if (!dragging) return true
                 val (width, height) = limits(); val inset = insets()
                 layout.x = (originX + event.rawX - downX).toInt().coerceIn(0, (width - inset.left - inset.right - view.width).coerceAtLeast(0))
                 layout.y = (originY + event.rawY - downY).toInt().coerceIn(0, (height - inset.top - inset.bottom - view.height).coerceAtLeast(0))
                 manager.updateViewLayout(view, layout)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) return true
                 dragging = false
                 val view = label ?: return true
                 val (width, height) = limits(); val inset = insets()

@@ -13,16 +13,25 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 5
-        versionName = "0.4.0-dev"
+        versionCode = 7
+        versionName = "1.0.0"
     }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Set only by scripts/build-release.ps1; the upload key and its password never enter the repository.
+    val uploadKeystore = providers.environmentVariable("UPLOAD_KEYSTORE").orNull
+    if (uploadKeystore != null) signingConfigs.create("upload") {
+        storeFile = file(uploadKeystore)
+        storePassword = providers.environmentVariable("UPLOAD_KEY_PASSWORD").get()
+        keyAlias = "upload"
+        keyPassword = storePassword
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

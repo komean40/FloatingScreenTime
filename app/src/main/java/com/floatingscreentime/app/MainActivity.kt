@@ -1,9 +1,6 @@
 package com.floatingscreentime.app
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.annotation.StringRes
@@ -58,22 +55,17 @@ import java.util.Locale
 
 private enum class SettingsGuide(@param:StringRes val title: Int, @param:StringRes val explanation: Int) {
     OVERLAY(R.string.guide_overlay_title, R.string.guide_overlay_text),
-    NOTIFICATIONS(R.string.guide_notification_title, R.string.guide_notification_text),
     BATTERY(R.string.guide_battery_title, R.string.guide_battery_text)
 }
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as FloatingScreenTimeApplication
-    private var permissions by mutableStateOf(false to false)
+    private var overlayAllowed by mutableStateOf(false)
     private var backgroundRestricted by mutableStateOf(false)
     private var guideBusy = false
     private var settingsGuide by mutableStateOf<SettingsGuide?>(null)
-    private var requestNotificationFromGuide = false
     private var resetMonthOnResume = true
     private val overlaySettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        guideBusy = false; refreshPermissions(); advanceInitialGuide()
-    }
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         guideBusy = false; refreshPermissions(); advanceInitialGuide()
     }
     private val appSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -81,13 +73,11 @@ class MainActivity : ComponentActivity() {
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("settings_guide", settingsGuide?.name)
-        outState.putBoolean("request_notification_from_guide", requestNotificationFromGuide)
         super.onSaveInstanceState(outState)
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settingsGuide = SettingsGuide.entries.find { it.name == savedInstanceState?.getString("settings_guide") }
-        requestNotificationFromGuide = savedInstanceState?.getBoolean("request_notification_from_guide") ?: false
         guideBusy = settingsGuide != null
         resetMonthOnResume = savedInstanceState == null
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -106,9 +96,9 @@ class MainActivity : ComponentActivity() {
                 val days by model.summaries.collectAsStateWithLifecycle()
                 val preferences by model.settings.collectAsStateWithLifecycle()
                 val status by model.status.collectAsStateWithLifecycle()
-                ScreenTimeScreen(month, allowedMonths, days, preferences, status, permissions, backgroundRestricted,
+                ScreenTimeScreen(month, allowedMonths, days, preferences, status, overlayAllowed, backgroundRestricted,
                     model::moveMonth, model::setEnabled, model::setLocked, model::clearAll,
-                    ::openOverlayManually, ::openNotificationsManually, ::openBatterySettings)
+                    ::openOverlayManually, ::openBatterySettings)
                 settingsGuide?.let { guide ->
                     AlertDialog(onDismissRequest = ::dismissSettingsGuide,
                         title = { Text(stringResource(guide.title)) }, text = { Text(stringResource(guide.explanation)) },
@@ -133,32 +123,20 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
     private fun refreshPermissions() {
-        permissions = PermissionController.overlayAllowed(this) to PermissionController.notificationsAllowed(this)
+        overlayAllowed = PermissionController.overlayAllowed(this)
         backgroundRestricted = PermissionController.backgroundRestricted(this)
     }
-    private fun notificationRequestRequired() = Build.VERSION.SDK_INT >= 33 &&
-        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
     private fun advanceInitialGuide() {
         if (guideBusy || isFinishing) return
         guideBusy = true
         lifecycleScope.launch {
             try {
-                val progress = app.settings.permissionGuide.first()
-                val next = PermissionGuide.next(progress, PermissionController.overlayAllowed(this@MainActivity), notificationRequestRequired())
+                val showOverlayGuide = PermissionGuide.shouldShowOverlay(app.settings.overlayGuideAttempted.first(),
+                    PermissionController.overlayAllowed(this@MainActivity))
                 // Persist that the explanation was shown, never treat this as permission granted.
                 app.settings.markOverlayGuideAttempted()
-                when (next) {
-                    PermissionGuideStep.OVERLAY -> settingsGuide = SettingsGuide.OVERLAY
-                    PermissionGuideStep.NOTIFICATION -> {
-                        app.settings.markNotificationGuideAttempted()
-                        requestNotificationFromGuide = true
-                        settingsGuide = SettingsGuide.NOTIFICATIONS
-                    }
-                    PermissionGuideStep.COMPLETE -> {
-                        app.settings.markNotificationGuideAttempted(); guideBusy = false
-                    }
-                }
+                if (showOverlayGuide) settingsGuide = SettingsGuide.OVERLAY else guideBusy = false
             } catch (error: Exception) {
                 guideBusy = false
                 if (error is kotlinx.coroutines.CancellationException) throw error
@@ -173,14 +151,12 @@ class MainActivity : ComponentActivity() {
     private fun showManualGuide(guide: SettingsGuide) {
         if (guideBusy) return
         guideBusy = true
-        requestNotificationFromGuide = false
         settingsGuide = guide
     }
     private fun openOverlayManually() = showManualGuide(SettingsGuide.OVERLAY)
-    private fun openNotificationsManually() = showManualGuide(SettingsGuide.NOTIFICATIONS)
     private fun openBatterySettings() = showManualGuide(SettingsGuide.BATTERY)
     private fun dismissSettingsGuide() {
-        settingsGuide = null; requestNotificationFromGuide = false; guideBusy = false
+        settingsGuide = null; guideBusy = false
         advanceInitialGuide()
     }
     private fun confirmSettingsGuide() {
@@ -189,9 +165,6 @@ class MainActivity : ComponentActivity() {
         try {
             when (guide) {
                 SettingsGuide.OVERLAY -> launchOverlaySettings()
-                SettingsGuide.NOTIFICATIONS -> if (requestNotificationFromGuide && notificationRequestRequired()) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else appSettings.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                 SettingsGuide.BATTERY -> appSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
             }
         } catch (_: android.content.ActivityNotFoundException) {
@@ -199,15 +172,14 @@ class MainActivity : ComponentActivity() {
             // The generic app-info screen is available even when a vendor omits a dedicated settings page.
             appSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
         }
-        requestNotificationFromGuide = false
     }
 }
 
 @Composable
 private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, days: Map<LocalDate, DaySummary>,
-    settings: WidgetSettings, status: RecorderStatus, permissions: Pair<Boolean, Boolean>, backgroundRestricted: Boolean, moveMonth: (Int) -> Unit,
+    settings: WidgetSettings, status: RecorderStatus, overlayAllowed: Boolean, backgroundRestricted: Boolean, moveMonth: (Int) -> Unit,
     setEnabled: (Boolean) -> Unit, setLocked: (Boolean) -> Unit, clearAll: () -> Unit,
-    openOverlay: () -> Unit, openNotifications: () -> Unit, openBattery: () -> Unit) {
+    openOverlay: () -> Unit, openBattery: () -> Unit) {
     var selected by remember(month) { mutableStateOf<LocalDate?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     // Dates follow the language of the resolved strings, so unsupported languages do not mix with English.
@@ -215,8 +187,7 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)
             .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("FloatingScreenTime", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.tagline), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.app_name), fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -258,8 +229,7 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(status.text), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.permissions_title), style = MaterialTheme.typography.titleMedium)
-                    PermissionRow(stringResource(R.string.permission_overlay), permissions.first, openOverlay)
-                    PermissionRow(stringResource(R.string.permission_notification), permissions.second, openNotifications)
+                    PermissionRow(stringResource(R.string.permission_overlay), overlayAllowed, openOverlay)
                     HorizontalDivider()
                     Text(stringResource(if (backgroundRestricted) R.string.background_detected else R.string.background_not_detected))
                     Text(stringResource(R.string.battery_help),

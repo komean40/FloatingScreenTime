@@ -14,13 +14,6 @@ object MonthNavigation {
         if (selected in available) selected else current
 }
 
-data class PermissionGuideProgress(val overlayAttempted: Boolean = false, val notificationAttempted: Boolean = false)
-enum class PermissionGuideStep { OVERLAY, NOTIFICATION, COMPLETE }
 object PermissionGuide {
-    fun next(progress: PermissionGuideProgress, overlayAllowed: Boolean,
-             notificationRequestRequired: Boolean): PermissionGuideStep = when {
-        !progress.overlayAttempted && !overlayAllowed -> PermissionGuideStep.OVERLAY
-        !progress.notificationAttempted && notificationRequestRequired -> PermissionGuideStep.NOTIFICATION
-        else -> PermissionGuideStep.COMPLETE
-    }
+    fun shouldShowOverlay(attempted: Boolean, allowed: Boolean): Boolean = !attempted && !allowed
 }

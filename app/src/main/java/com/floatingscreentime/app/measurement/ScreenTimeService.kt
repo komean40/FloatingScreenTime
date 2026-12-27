@@ -71,6 +71,8 @@ class ScreenTimeService : Service() {
         return START_STICKY
     }
     private fun requestRefresh(request: RefreshRequest) { refreshRequests.trySend(request) }
+    // Required by foreground services. POST_NOTIFICATIONS is intentionally not declared,
+    // so Android 13+ keeps this out of the notification drawer; older versions still show it.
     private fun startNotification() {
         val channel = NotificationChannel("measurement", getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)

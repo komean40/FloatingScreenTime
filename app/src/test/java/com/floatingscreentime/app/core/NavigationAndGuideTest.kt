@@ -32,24 +32,12 @@ class NavigationAndGuideTest {
         assertEquals(current,MonthNavigation.selection(YearMonth.of(2026,1),current,listOf(current)))
     }
     @Test fun firstGuideStartsWithMissingOverlayPermission() {
-        assertEquals(PermissionGuideStep.OVERLAY,PermissionGuide.next(PermissionGuideProgress(),false,true))
+        assertTrue(PermissionGuide.shouldShowOverlay(attempted=false,allowed=false))
     }
-    @Test fun overlayDenialContinuesToNotificationOnce() {
-        assertEquals(PermissionGuideStep.NOTIFICATION,PermissionGuide.next(PermissionGuideProgress(true,false),false,true))
+    @Test fun deniedOrRevokedOverlayIsNotAutomaticallyRequestedAgain() {
+        assertFalse(PermissionGuide.shouldShowOverlay(attempted=true,allowed=false))
     }
-    @Test fun bothDeniedPermissionsAreNotAutomaticallyRequestedAgain() {
-        assertEquals(PermissionGuideStep.COMPLETE,PermissionGuide.next(PermissionGuideProgress(true,true),false,true))
-    }
-    @Test fun alreadyAllowedPermissionsAreSkipped() {
-        assertEquals(PermissionGuideStep.COMPLETE,PermissionGuide.next(PermissionGuideProgress(),true,false))
-    }
-    @Test fun allowedOverlayGoesStraightToNotification() {
-        assertEquals(PermissionGuideStep.NOTIFICATION,PermissionGuide.next(PermissionGuideProgress(),true,true))
-    }
-    @Test fun revokedOverlayAfterGuideDoesNotNagAgain() {
-        assertEquals(PermissionGuideStep.COMPLETE,PermissionGuide.next(PermissionGuideProgress(true,true),false,false))
-    }
-    @Test fun olderAndroidNeedsNoNotificationRuntimePrompt() {
-        assertEquals(PermissionGuideStep.COMPLETE,PermissionGuide.next(PermissionGuideProgress(true,false),true,false))
+    @Test fun alreadyAllowedOverlayIsSkipped() {
+        assertFalse(PermissionGuide.shouldShowOverlay(attempted=false,allowed=true))
     }
 }

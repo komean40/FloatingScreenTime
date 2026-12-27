@@ -6,7 +6,6 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
-import com.floatingscreentime.app.core.PermissionGuideProgress
 
 private val Context.settingsStore by preferencesDataStore(name = "widget_settings")
 data class WidgetPosition(val x: Float = .92f, val y: Float = .12f)
@@ -25,12 +24,10 @@ class SettingsRepository(context: Context) {
             WidgetPosition(it[xKey(true)] ?: .92f, it[yKey(true)] ?: .12f))
     }
     private val overlayGuideKey = booleanPreferencesKey("overlay_guide_attempted")
-    private val notificationGuideKey = booleanPreferencesKey("notification_guide_attempted")
-    val permissionGuide = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map {
-        PermissionGuideProgress(it[overlayGuideKey] ?: false, it[notificationGuideKey] ?: false)
+    val overlayGuideAttempted = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map {
+        it[overlayGuideKey] ?: false
     }
     suspend fun markOverlayGuideAttempted() { store.edit { it[overlayGuideKey] = true } }
-    suspend fun markNotificationGuideAttempted() { store.edit { it[notificationGuideKey] = true } }
     suspend fun setEnabled(value: Boolean) { store.edit { it[enabledKey] = value } }
     suspend fun setMovementLocked(value: Boolean) { store.edit { it[lockedKey] = value } }
     suspend fun setPosition(wide: Boolean, position: WidgetPosition) {
