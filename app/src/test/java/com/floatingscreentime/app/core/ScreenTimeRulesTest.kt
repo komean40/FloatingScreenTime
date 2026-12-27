@@ -25,6 +25,17 @@ class ScreenTimeRulesTest {
                 conditions[3], conditions[4]))
         }
     }
+    @Test fun reddensOnlyNearEachAccumulatedHourThenResets() {
+        val minute = 60_000L
+        for (hour in listOf(0L, 1L, 2L, 24L)) {
+            val start = hour * 60 * minute
+            assertEquals(0f, ScreenTimeRules.hourApproach(start), 0f)
+            assertEquals(0f, ScreenTimeRules.hourApproach(start + 45 * minute), 0f)
+            assertEquals(1f / 3, ScreenTimeRules.hourApproach(start + 50 * minute), .001f)
+            assertEquals(2f / 3, ScreenTimeRules.hourApproach(start + 55 * minute), .001f)
+            assertEquals(1f, ScreenTimeRules.hourApproach(start + 60 * minute - 1), .001f)
+        }
+    }
     @Test(expected = IllegalArgumentException::class)
     fun rejectsNegativeUsage() { ScreenTimeRules.formatDuration(-1, true) }
 }

@@ -1,5 +1,7 @@
 package com.floatingscreentime.app.data
 
+import androidx.annotation.StringRes
+import com.floatingscreentime.app.R
 import android.content.Context
 import androidx.room.withTransaction
 import com.floatingscreentime.app.core.*
@@ -12,7 +14,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
-data class RecorderStatus(val running: Boolean = false, val text: String = "측정 준비 중")
+data class RecorderStatus(val running: Boolean = false, @param:StringRes val text: Int = R.string.status_preparing)
 
 class ScreenTimeRepository(private val context: Context, private val database: ScreenTimeDatabase) {
     private val dao = database.usageDao()
@@ -111,5 +113,5 @@ class ScreenTimeRepository(private val context: Context, private val database: S
             changed()
         }
     }
-    fun setStatus(running: Boolean, text: String) { status.value = RecorderStatus(running, text); changed() }
+    fun setStatus(running: Boolean, @StringRes text: Int) { status.value = RecorderStatus(running, text); changed() }
 }

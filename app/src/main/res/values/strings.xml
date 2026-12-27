@@ -1,1 +1,44 @@
-<resources><string name="app_name">FloatingScreenTime</string></resources>
+<resources>
+    <string name="app_name" translatable="false">FloatingScreenTime</string>
+    <string name="content_locale">en</string>
+    <string name="month_pattern">MMMM yyyy</string>
+    <string name="hour_label">%02d:00</string>
+    <string name="tagline">Today’s screen time at a glance</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="floating_widget">Floating widget</string>
+    <string name="movement_lock">Lock position</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="permission_overlay">Display over other apps</string>
+    <string name="permission_notification">Recording notification</string>
+    <string name="background_detected">Android background restriction: detected</string>
+    <string name="background_not_detected">Android background restriction: not detected</string>
+    <string name="battery_help">If both the widget and the recording notification disappear after you turn the screen on, check the battery settings in App info. On Galaxy phones, also check the sleeping and deep sleeping app lists.</string>
+    <string name="battery_check">Check battery settings</string>
+    <string name="delete_all">Delete all records</string>
+    <string name="day_total">Total for the day</string>
+    <string name="close">Close</string>
+    <string name="delete_title">Delete all records?</string>
+    <string name="delete_message">Only usage records are deleted, and recording starts again from now. Widget settings are kept.</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="allowed">Allowed</string>
+    <string name="not_allowed">Not allowed</string>
+    <string name="settings">Settings</string>
+    <string name="later">Later</string>
+    <string name="guide_overlay_title">Show the floating widget</string>
+    <string name="guide_overlay_text">To show today’s screen time while you use other apps, allow “Display over other apps”. Select FloatingScreenTime on the settings screen and allow it. Screen time is still recorded if you don’t.</string>
+    <string name="guide_notification_title">Recording notification</string>
+    <string name="guide_notification_text">A notification shows that screen time recording is running. Tapping “Settings” opens the notification permission request or the app’s notification settings. Allowing notifications does not remove battery restrictions.</string>
+    <string name="guide_battery_title">Battery and background settings</string>
+    <string name="guide_battery_text">Power saving or background restrictions can make the widget and the recording notification disappear after the screen turns on. Tapping “Settings” opens App info. Check the restrictions under Battery and, on Galaxy phones, the sleeping and deep sleeping app lists. The phone-wide power saving mode is a separate setting.</string>
+    <string name="overlay_description">Screen time today %1$s</string>
+    <string name="status_preparing">Preparing to record</string>
+    <string name="status_measuring">Recording</string>
+    <string name="status_storage_error">Check record storage</string>
+    <string name="status_waiting">Waiting to resume recording</string>
+    <string name="status_open_app">Open the app to resume recording</string>
+    <string name="channel_name">Screen time recording</string>
+    <string name="notification_title">Recording screen time</string>
+    <string name="notification_text">Records time while the screen is on and unlocked.</string>
+</resources>

@@ -8,9 +8,11 @@ import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.ColorUtils
+import com.floatingscreentime.app.R
 import kotlin.math.ceil
 
-/** Transparent clock with a white fill and black outline; never reads other apps' pixels. */
+/** Transparent clock with a white-to-red fill and black outline; never reads other apps' pixels. */
 class ContrastClockView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -25,11 +27,26 @@ class ContrastClockView(context: Context) : View(context) {
         set(value) {
             if (field == value) return
             field = value
-            contentDescription = "오늘 사용 시간 $value"
+            contentDescription = context.getString(R.string.overlay_description, value)
             requestLayout(); invalidate()
         }
+    /** 0 is white, 1 is red. */
+    var redness: Float = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            fill.color = ColorUtils.blendARGB(Color.WHITE, Color.RED, value)
+            invalidate()
+        }
+    /** Draws nothing so the content below is visible; the window itself stays attached. */
+    var seeThrough: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     init {
-        contentDescription = "오늘 사용 시간 $text"
+        contentDescription = context.getString(R.string.overlay_description, text)
         val display = resources.displayMetrics
         updateScreenSize(display.widthPixels, display.heightPixels)
     }
@@ -54,6 +71,7 @@ class ContrastClockView(context: Context) : View(context) {
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (seeThrough) return
         val x = paddingLeft + outlineWidth / 2
         val baseline = paddingTop + outlineWidth / 2 - fill.fontMetrics.ascent
         canvas.drawText(text, x, baseline, outline)

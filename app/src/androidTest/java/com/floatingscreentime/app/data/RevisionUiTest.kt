@@ -65,6 +65,14 @@ class RevisionUiTest {
             assertTrue(transparent.any { it==Color.BLACK })
             assertTrue(pixels(Color.WHITE).any { it==Color.BLACK })
             assertTrue(pixels(Color.BLACK).any { it==Color.WHITE })
+            clock.redness=1f
+            val red=pixels(Color.TRANSPARENT)
+            assertTrue(red.any { it==Color.RED })
+            assertFalse(red.any { it==Color.WHITE })
+            clock.seeThrough=true
+            assertTrue(pixels(Color.TRANSPARENT).all { it==0 })
+            clock.seeThrough=false;clock.redness=0f
+            assertArrayEquals(transparent,pixels(Color.TRANSPARENT))
         }
     }
 }

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.font.FontFamily
@@ -47,14 +49,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
-private enum class SettingsGuide(val title: String, val explanation: String) {
-    OVERLAY("플로팅 위젯 표시 안내", "다른 앱을 사용하는 동안 오늘의 사용 시간을 표시하려면 ‘다른 앱 위에 표시’를 허용해야 합니다. 설정 화면에서 FloatingScreenTime을 선택해 허용해 주세요. 허용하지 않아도 사용 시간 기록은 계속됩니다."),
-    NOTIFICATIONS("측정 알림 안내", "사용 시간 측정 서비스가 실행 중임을 알림으로 알려드립니다. ‘설정’을 누르면 알림 권한 요청 또는 앱 알림 설정이 열립니다. 알림을 허용해도 배터리 제한이 자동으로 해제되지는 않습니다."),
-    BATTERY("배터리·백그라운드 설정 안내", "절전 모드나 백그라운드 제한 때문에 화면을 켠 뒤 위젯과 측정 알림이 사라질 수 있습니다. ‘설정’을 누르면 앱 정보가 열립니다. 배터리 항목의 제한과 Galaxy의 절전·초절전 앱 목록을 확인해 주세요. 휴대폰 전체의 절전 모드는 별도 설정입니다.")
+private enum class SettingsGuide(@param:StringRes val title: Int, @param:StringRes val explanation: Int) {
+    OVERLAY(R.string.guide_overlay_title, R.string.guide_overlay_text),
+    NOTIFICATIONS(R.string.guide_notification_title, R.string.guide_notification_text),
+    BATTERY(R.string.guide_battery_title, R.string.guide_battery_text)
 }
 
 class MainActivity : ComponentActivity() {
@@ -106,9 +111,9 @@ class MainActivity : ComponentActivity() {
                     ::openOverlayManually, ::openNotificationsManually, ::openBatterySettings)
                 settingsGuide?.let { guide ->
                     AlertDialog(onDismissRequest = ::dismissSettingsGuide,
-                        title = { Text(guide.title) }, text = { Text(guide.explanation) },
-                        confirmButton = { TextButton(onClick = ::confirmSettingsGuide) { Text("설정") } },
-                        dismissButton = { TextButton(onClick = ::dismissSettingsGuide) { Text("나중에") } })
+                        title = { Text(stringResource(guide.title)) }, text = { Text(stringResource(guide.explanation)) },
+                        confirmButton = { TextButton(onClick = ::confirmSettingsGuide) { Text(stringResource(R.string.settings)) } },
+                        dismissButton = { TextButton(onClick = ::dismissSettingsGuide) { Text(stringResource(R.string.later)) } })
                 }
             }
         }
@@ -205,21 +210,23 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
     openOverlay: () -> Unit, openNotifications: () -> Unit, openBattery: () -> Unit) {
     var selected by remember(month) { mutableStateOf<LocalDate?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Dates follow the language of the resolved strings, so unsupported languages do not mix with English.
+    val locale = Locale.forLanguageTag(stringResource(R.string.content_locale))
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(padding)
             .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("FloatingScreenTime", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("오늘의 사용 시간을, 한눈에", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.tagline), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { moveMonth(-1) }, enabled = MonthNavigation.neighbor(month, allowedMonths, -1) != null) { Text("이전") }
-                        Text("${month.year}년 ${month.monthValue}월", fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { moveMonth(1) }, enabled = MonthNavigation.neighbor(month, allowedMonths, 1) != null) { Text("다음") }
+                        TextButton(onClick = { moveMonth(-1) }, enabled = MonthNavigation.neighbor(month, allowedMonths, -1) != null) { Text(stringResource(R.string.previous)) }
+                        Text(month.format(DateTimeFormatter.ofPattern(stringResource(R.string.month_pattern), locale)), fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { moveMonth(1) }, enabled = MonthNavigation.neighbor(month, allowedMonths, 1) != null) { Text(stringResource(R.string.next)) }
                     }
                     Row(Modifier.fillMaxWidth()) {
-                        listOf("일", "월", "화", "수", "목", "금", "토").forEach {
-                            Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        repeat(7) {
+                            Text(DayOfWeek.SUNDAY.plus(it.toLong()).getDisplayName(TextStyle.SHORT, locale), Modifier.weight(1f), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     val offset = month.atDay(1).dayOfWeek.value % 7
@@ -243,24 +250,24 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
             }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingRow("플로팅 위젯", settings.enabled, setEnabled)
-                    SettingRow("이동 잠금", settings.movementLocked, setLocked)
+                    SettingRow(stringResource(R.string.floating_widget), settings.enabled, setEnabled)
+                    SettingRow(stringResource(R.string.movement_lock), settings.movementLocked, setLocked)
                 }
             }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(status.text, fontWeight = FontWeight.Bold)
-                    Text("권한 설정", style = MaterialTheme.typography.titleMedium)
-                    PermissionRow("다른 앱 위에 표시", permissions.first, openOverlay)
-                    PermissionRow("측정 알림", permissions.second, openNotifications)
+                    Text(stringResource(status.text), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.permissions_title), style = MaterialTheme.typography.titleMedium)
+                    PermissionRow(stringResource(R.string.permission_overlay), permissions.first, openOverlay)
+                    PermissionRow(stringResource(R.string.permission_notification), permissions.second, openNotifications)
                     HorizontalDivider()
-                    Text("Android 백그라운드 제한: " + if (backgroundRestricted) "감지됨" else "감지되지 않음")
-                    Text("화면을 켠 뒤 위젯과 측정 알림이 모두 사라진다면 앱 정보의 배터리 설정을 확인하세요. Galaxy의 절전·초절전 앱 목록은 별도로 확인해야 합니다.",
+                    Text(stringResource(if (backgroundRestricted) R.string.background_detected else R.string.background_not_detected))
+                    Text(stringResource(R.string.battery_help),
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = openBattery) { Text("배터리 설정 확인") }
+                    TextButton(onClick = openBattery) { Text(stringResource(R.string.battery_check)) }
                 }
             }
-            TextButton(onClick = { confirmDelete = true }) { Text("전체 기록 삭제", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.delete_all), color = MaterialTheme.colorScheme.error) }
         }
     }
     selected?.let { date ->
@@ -273,7 +280,7 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(date.toString(), style = MaterialTheme.typography.headlineSmall)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("하루 총사용 시간", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.day_total), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ScreenTimeRules.formatDuration(summary?.duration ?: 0L, true), fontSize = 30.sp,
                                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                         }
@@ -286,7 +293,7 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
                                         Column(Modifier.weight(1f).heightIn(min = 72.dp)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
                                             .padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(String.format(Locale.ROOT, "%02d시", hour), fontSize = 16.sp,
+                                            Text(String.format(Locale.ROOT, stringResource(R.string.hour_label), hour), fontSize = 16.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(Modifier.height(8.dp))
                                             FittedDuration(summary?.hours?.get(hour)?.let { ScreenTimeRules.formatDuration(it, true) } ?: "",
@@ -296,16 +303,16 @@ private fun ScreenTimeScreen(month: YearMonth, allowedMonths: List<YearMonth>, d
                                 }
                             }
                         }
-                        TextButton(onClick = { selected = null }, modifier = Modifier.align(Alignment.End)) { Text("닫기") }
+                        TextButton(onClick = { selected = null }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.close)) }
                     }
                 }
             }
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("전체 기록을 삭제할까요?") },
-        text = { Text("사용 기록만 삭제하고 지금부터 새로 기록합니다. 위젯 설정은 유지됩니다.") },
-        confirmButton = { TextButton(onClick = { selected = null; clearAll(); confirmDelete = false }) { Text("삭제") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } })
+    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text(stringResource(R.string.delete_title)) },
+        text = { Text(stringResource(R.string.delete_message)) },
+        confirmButton = { TextButton(onClick = { selected = null; clearAll(); confirmDelete = false }) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
@@ -313,10 +320,10 @@ private fun PermissionRow(label: String, allowed: Boolean, open: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f)) {
             Text(label)
-            Text(if (allowed) "허용됨" else "허용 안 됨", style = MaterialTheme.typography.bodySmall,
+            Text(stringResource(if (allowed) R.string.allowed else R.string.not_allowed), style = MaterialTheme.typography.bodySmall,
                 color = if (allowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        TextButton(onClick = open) { Text("설정") }
+        TextButton(onClick = open) { Text(stringResource(R.string.settings)) }
     }
 }
 @Composable

@@ -16,6 +16,7 @@ class OverlayController(private val context: Context, private val moved: (Boolea
     private var settings = WidgetSettings()
     private var wide = false
     private var dragging = false
+    private var seeThrough = false
     private val density get() = context.resources.displayMetrics.density
     private fun limits(): Pair<Int, Int> {
         @Suppress("DEPRECATION")
@@ -33,8 +34,29 @@ class OverlayController(private val context: Context, private val moved: (Boolea
         return android.graphics.Rect(0, (24 * density).toInt(), 0, (24 * density).toInt())
     }
 
+    private fun applyTouchMode(layout: WindowManager.LayoutParams) {
+        val passThrough = settings.movementLocked || seeThrough
+        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        if (passThrough) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        // While see-through, any touch still reaches the app below and is also reported here to restore the clock.
+        if (seeThrough) flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        layout.flags = flags
+        layout.alpha = if (passThrough && Build.VERSION.SDK_INT >= 31)
+            minOf(.8f, context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch)
+            else 1f
+    }
+    private fun setSeeThrough(value: Boolean) {
+        val view = label ?: return
+        val layout = params ?: return
+        if (seeThrough == value) return
+        seeThrough = value
+        view.seeThrough = value
+        applyTouchMode(layout)
+        manager.updateViewLayout(view, layout)
+    }
+
     @android.annotation.SuppressLint("RtlHardcoded") // Persisted coordinates use absolute left-origin pixels.
-    fun render(visible: Boolean, text: String, value: WidgetSettings) {
+    fun render(visible: Boolean, text: String, redness: Float, value: WidgetSettings) {
         settings = value
         if (!visible) { hide(); return }
         val isWide = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -42,25 +64,25 @@ class OverlayController(private val context: Context, private val moved: (Boolea
         wide = isWide
         val view = label ?: ContrastClockView(context).apply {
             setOnTouchListener { view, event ->
-                if (event.actionMasked == MotionEvent.ACTION_UP &&
-                    kotlin.math.abs(event.rawX - downX) < ViewConfiguration.get(context).scaledTouchSlop &&
-                    kotlin.math.abs(event.rawY - downY) < ViewConfiguration.get(context).scaledTouchSlop) view.performClick()
-                handleTouch(event)
+                if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                    setSeeThrough(false)
+                    return@setOnTouchListener true
+                }
+                val handled = handleTouch(event)
+                if (event.actionMasked == MotionEvent.ACTION_UP && tapping) view.performClick()
+                handled
             }
+            setOnClickListener { setSeeThrough(true) }
         }.also { label = it }
-        var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-        if (value.movementLocked) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         val created = params == null
         val layout = params ?: WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            flags, PixelFormat.TRANSLUCENT).apply {
+            0, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             title = "FloatingScreenTimeOverlay"
         }.also { params = it }
-        layout.flags = flags
-        layout.alpha = if (value.movementLocked && Build.VERSION.SDK_INT >= 31)
-            minOf(.8f, context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch)
-            else 1f
+        applyTouchMode(layout)
+        view.redness = redness
         if (view.text.toString() != text) view.text = text
         val (width, height) = limits()
         view.updateScreenSize(width, height)
@@ -84,15 +106,18 @@ class OverlayController(private val context: Context, private val moved: (Boolea
     }
     private var originX = 0; private var originY = 0
     private var downX = 0f; private var downY = 0f
+    private var tapping = false
     private fun handleTouch(event: android.view.MotionEvent): Boolean {
         if (settings.movementLocked) return false
         val layout = params ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                dragging = true; originX = layout.x; originY = layout.y; downX = event.rawX; downY = event.rawY
+                dragging = true; tapping = true; originX = layout.x; originY = layout.y; downX = event.rawX; downY = event.rawY
             }
             MotionEvent.ACTION_MOVE -> {
                 val view = label ?: return true
+                val slop = ViewConfiguration.get(context).scaledTouchSlop
+                if (kotlin.math.abs(event.rawX - downX) >= slop || kotlin.math.abs(event.rawY - downY) >= slop) tapping = false
                 val (width, height) = limits(); val inset = insets()
                 layout.x = (originX + event.rawX - downX).toInt().coerceIn(0, (width - inset.left - inset.right - view.width).coerceAtLeast(0))
                 layout.y = (originY + event.rawY - downY).toInt().coerceIn(0, (height - inset.top - inset.bottom - view.height).coerceAtLeast(0))
@@ -110,6 +135,6 @@ class OverlayController(private val context: Context, private val moved: (Boolea
     }
     fun hide() {
         label?.let { if (it.isAttachedToWindow) manager.removeViewImmediate(it) }
-        label = null; params = null; dragging = false
+        label = null; params = null; dragging = false; seeThrough = false
     }
 }
